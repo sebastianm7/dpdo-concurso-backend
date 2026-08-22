@@ -1,0 +1,80 @@
+erDiagram
+    CIUDAD ||--o{ EMPLEADO : "ubica"
+    CARGO ||--o{ EMPLEADO : "clasifica"
+    EMPLEADO ||--o{ INSCRIPCION : "realiza"
+    EMPLEADO ||--o{ INTENTOINSCRIPCION : "intenta"
+    EVENTO ||--o{ EVENTOCATEGORIA : "habilita"
+    CATEGORIA ||--o{ EVENTOCATEGORIA : "participa_en"
+    EVENTOCATEGORIA ||--o{ INSCRIPCION : "recibe"
+    EVENTOCATEGORIA ||--o{ INTENTOINSCRIPCION : "referencia"
+    EVENTOCATEGORIA ||--o{ RESULTADO : "produce"
+    INSCRIPCION ||--o| RESULTADO : "obtiene"
+
+    CIUDAD {
+        int ciudad_id PK
+        nvarchar nombre UK
+        bit permite_concurso
+    }
+
+    CARGO {
+        int cargo_id PK
+        nvarchar nombre UK
+    }
+
+    EMPLEADO {
+        int empleado_id PK
+        nvarchar documento UK
+        nvarchar nombres
+        nvarchar apellidos
+        nvarchar email
+        int cargo_id FK
+        int ciudad_id FK
+        bit activo
+        datetime2 fecha_creacion
+    }
+
+    CATEGORIA {
+        int categoria_id PK
+        nvarchar nombre UK
+    }
+
+    EVENTO {
+        int evento_id PK
+        nvarchar nombre
+        date fecha_evento
+        int dias_cierre_previo
+        nvarchar estado
+        datetime2 fecha_creacion
+    }
+
+    EVENTOCATEGORIA {
+        int evento_categoria_id PK
+        int evento_id FK
+        int categoria_id FK
+        int cupo_maximo
+    }
+
+    INSCRIPCION {
+        int inscripcion_id PK
+        int empleado_id FK
+        int evento_categoria_id FK
+        datetime2 fecha_inscripcion
+        nvarchar estado
+    }
+
+    INTENTOINSCRIPCION {
+        int intento_id PK
+        nvarchar documento_ingresado
+        int empleado_id FK
+        int evento_categoria_id FK
+        nvarchar motivo_rechazo
+        datetime2 fecha_intento
+    }
+
+    RESULTADO {
+        int resultado_id PK
+        int evento_categoria_id FK
+        int inscripcion_id FK
+        int puesto
+        decimal puntaje
+    }

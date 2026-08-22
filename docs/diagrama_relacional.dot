@@ -1,0 +1,107 @@
+digraph DiagramaRelacional {
+    rankdir=LR;
+    graph [fontname="Helvetica", nodesep=0.6, ranksep=0.9, bgcolor="white"];
+    node [shape=plaintext, fontname="Helvetica"];
+    edge [fontname="Helvetica", fontsize=10, color="#555555"];
+
+    Ciudad [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EAF2FB">
+        <tr><td bgcolor="#2E6DA4"><font color="white"><b>Ciudad</b></font></td></tr>
+        <tr><td align="left">PK ciudad_id</td></tr>
+        <tr><td align="left">nombre (UK)</td></tr>
+        <tr><td align="left">permite_concurso</td></tr>
+        </table>>];
+
+    Cargo [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EAF2FB">
+        <tr><td bgcolor="#2E6DA4"><font color="white"><b>Cargo</b></font></td></tr>
+        <tr><td align="left">PK cargo_id</td></tr>
+        <tr><td align="left">nombre (UK)</td></tr>
+        </table>>];
+
+    Empleado [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EAF2FB">
+        <tr><td bgcolor="#2E6DA4"><font color="white"><b>Empleado</b></font></td></tr>
+        <tr><td align="left">PK empleado_id</td></tr>
+        <tr><td align="left">documento (UK)</td></tr>
+        <tr><td align="left">nombres</td></tr>
+        <tr><td align="left">apellidos</td></tr>
+        <tr><td align="left">email</td></tr>
+        <tr><td align="left">FK cargo_id</td></tr>
+        <tr><td align="left">FK ciudad_id</td></tr>
+        <tr><td align="left">activo</td></tr>
+        <tr><td align="left">fecha_creacion</td></tr>
+        </table>>];
+
+    Categoria [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EAF2FB">
+        <tr><td bgcolor="#2E6DA4"><font color="white"><b>Categoria</b></font></td></tr>
+        <tr><td align="left">PK categoria_id</td></tr>
+        <tr><td align="left">nombre (UK)</td></tr>
+        </table>>];
+
+    Evento [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EAF2FB">
+        <tr><td bgcolor="#2E6DA4"><font color="white"><b>Evento</b></font></td></tr>
+        <tr><td align="left">PK evento_id</td></tr>
+        <tr><td align="left">nombre</td></tr>
+        <tr><td align="left">fecha_evento</td></tr>
+        <tr><td align="left">dias_cierre_previo</td></tr>
+        <tr><td align="left">estado</td></tr>
+        <tr><td align="left">fecha_creacion</td></tr>
+        </table>>];
+
+    EventoCategoria [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#FFF3D6">
+        <tr><td bgcolor="#C77C11"><font color="white"><b>EventoCategoria</b></font></td></tr>
+        <tr><td align="left">PK evento_categoria_id</td></tr>
+        <tr><td align="left">FK evento_id</td></tr>
+        <tr><td align="left">FK categoria_id</td></tr>
+        <tr><td align="left">cupo_maximo</td></tr>
+        <tr><td align="left">UK (evento_id, categoria_id)</td></tr>
+        </table>>];
+
+    Inscripcion [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#E7F6E7">
+        <tr><td bgcolor="#3C8A3C"><font color="white"><b>Inscripcion</b></font></td></tr>
+        <tr><td align="left">PK inscripcion_id</td></tr>
+        <tr><td align="left">FK empleado_id</td></tr>
+        <tr><td align="left">FK evento_categoria_id</td></tr>
+        <tr><td align="left">fecha_inscripcion</td></tr>
+        <tr><td align="left">estado</td></tr>
+        <tr><td align="left">UK (empleado_id, evento_categoria_id)</td></tr>
+        </table>>];
+
+    IntentoInscripcion [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#FBE7E7">
+        <tr><td bgcolor="#B23B3B"><font color="white"><b>IntentoInscripcion</b></font></td></tr>
+        <tr><td align="left">PK intento_id</td></tr>
+        <tr><td align="left">documento_ingresado</td></tr>
+        <tr><td align="left">FK empleado_id (nullable)</td></tr>
+        <tr><td align="left">FK evento_categoria_id (nullable)</td></tr>
+        <tr><td align="left">motivo_rechazo</td></tr>
+        <tr><td align="left">fecha_intento</td></tr>
+        </table>>];
+
+    Resultado [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#EFE7F6">
+        <tr><td bgcolor="#6A4C93"><font color="white"><b>Resultado</b></font></td></tr>
+        <tr><td align="left">PK resultado_id</td></tr>
+        <tr><td align="left">FK evento_categoria_id</td></tr>
+        <tr><td align="left">FK inscripcion_id</td></tr>
+        <tr><td align="left">puesto (1-10)</td></tr>
+        <tr><td align="left">puntaje</td></tr>
+        <tr><td align="left">UK (evento_categoria_id, puesto)</td></tr>
+        </table>>];
+
+    Ciudad -> Empleado [label="1..N"];
+    Cargo -> Empleado [label="1..N"];
+    Evento -> EventoCategoria [label="1..N"];
+    Categoria -> EventoCategoria [label="1..N"];
+    EventoCategoria -> Inscripcion [label="1..N"];
+    Empleado -> Inscripcion [label="1..N"];
+    EventoCategoria -> IntentoInscripcion [label="0..N"];
+    Empleado -> IntentoInscripcion [label="0..N"];
+    EventoCategoria -> Resultado [label="1..N"];
+    Inscripcion -> Resultado [label="0..1"];
+}
