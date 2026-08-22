@@ -47,18 +47,9 @@ Ver `docs/diagrama_relacional.png` y `sql/01_schema.sql`. Resumen de entidades:
 | `IntentoInscripcion` | Auditoría de intentos rechazados (para estadísticas) |
 | `Resultado` | Puesto (1-10) obtenido por cada inscripción |
 
-**Decisiones clave del modelo:**
-- `EventoCategoria` evita repetir el cupo o la fecha del evento en cada
-  inscripción, y permite que un mismo evento tenga varias categorías, cada
-  una con su propio cupo — así el esquema queda en 3FN.
-- `IntentoInscripcion` es una tabla de auditoría independiente de
-  `Inscripcion`: así una inscripción rechazada no "ensucia" la tabla de
-  inscripciones válidas y se puede calcular estadísticas con una simple
-  agregación por `motivo_rechazo`.
-- Los índices (`sql/01_schema.sql`) están puestos sobre las columnas que
-  realmente filtra la aplicación: `Empleado.documento` (único), FKs de
-  `Inscripcion` (por empleado y por evento_categoria), `Inscripcion.fecha_inscripcion`,
-  `IntentoInscripcion.motivo_rechazo` y `Resultado(evento_categoria_id, puesto)`.
+Las decisiones de diseño detrás de este modelo (por qué `EventoCategoria`,
+por qué `IntentoInscripcion` separada, etc.) están explicadas en
+[Decisiones de diseño](#decisiones-de-diseño-modelo-índices-y-procedimientos-almacenados).
 
 ## Procedimientos almacenados
 
@@ -74,10 +65,92 @@ con parámetros enlazados (nunca concatenando strings):
 | `sp_EstadisticasIntentosRechazados` | Conteo de intentos rechazados agrupados por motivo |
 | `sp_ActualizarFechaEvento` | (Extra mile) Cambia la fecha de un evento, solo para cargo Director |
 
-`sp_RegistrarInscripcion` centraliza toda la validación (existencia del
-empleado, cargo, ciudad, categoría, plazo de inscripción, duplicados y cupo)
-en una sola transacción para que la verificación de cupo/duplicado sea
-consistente incluso con solicitudes concurrentes.
+Las decisiones detrás de cada procedimiento (por qué una sola transacción,
+por qué `UPDLOCK`/`HOLDLOCK`, por qué códigos de resultado explícitos) están
+en [Decisiones de diseño](#decisiones-de-diseño-modelo-índices-y-procedimientos-almacenados).
+
+## Decisiones de diseño: modelo, índices y procedimientos almacenados
+
+*(Explicación pedida explícitamente en el enunciado — sección dedicada
+para que sea fácil de ubicar.)*
+
+### Modelo
+
+- **3FN estricta.** Cada tabla depende solo de su propia llave; sin
+  grupos repetidos ni dependencias transitivas (la ciudad del empleado
+  no se repite en cada inscripción, se llega a ella vía `Empleado`).
+- **`EventoCategoria` como entidad puente** entre `Evento` y
+  `Categoria`, con `cupo_maximo` propio. Permite que un mismo evento
+  tenga varias categorías, cada una con su cupo, sin duplicar la fecha
+  del evento por cada categoría.
+- **`IntentoInscripcion` separada de `Inscripcion`.** Un intento
+  rechazado nunca toca la tabla de inscripciones válidas; simplifica
+  tanto las consultas normales como las estadísticas (`GROUP BY
+  motivo_rechazo`).
+- **Catálogos (`Ciudad`, `Cargo`, `Categoria`) en vez de texto libre.**
+  La regla "solo Bogotá/Medellín" vive como un flag
+  (`Ciudad.permite_concurso`) en una fila de catálogo, no hardcodeada
+  en Python — agregar una ciudad es un `UPDATE`, no un deploy.
+- **`Resultado` como tabla separada**, no columnas extra en
+  `Inscripcion`: el puesto no existe hasta después del evento, así que
+  meterlo en `Inscripcion` dejaría esa tabla llena de `NULL` la mayoría
+  del tiempo y violaría 3FN (el puesto depende del resultado del
+  concurso, no de la inscripción en sí).
+- **Estados con `CHECK`** (`Evento.estado`, `Inscripcion.estado`,
+  `IntentoInscripcion.motivo_rechazo`) en vez de tablas catálogo
+  aparte: son enumeraciones pequeñas y estables, una tabla catálogo ahí
+  sería sobre-ingeniería.
+
+### Índices
+
+- **Los `UNIQUE` hacen doble función**: `Empleado.documento`,
+  `Ciudad.nombre`, `Cargo.nombre`, `Categoria.nombre` son restricción de
+  integridad *y* quedan indexados de una vez.
+- **Índices explícitos sobre FKs realmente usadas en joins de la app**:
+  `Empleado.cargo_id/ciudad_id`, `Inscripcion.empleado_id/evento_categoria_id`,
+  `EventoCategoria.evento_id/categoria_id`. SQL Server no indexa FKs
+  automáticamente (a diferencia de la PK); sin esto, esos joins hacen
+  table scan.
+- **Índice compuesto `Resultado(evento_categoria_id, puesto)`**,
+  calcado al patrón de consulta de `sp_ObtenerGanadores` (filtra por
+  categoría del evento, ordena por puesto).
+- **`IntentoInscripcion.motivo_rechazo`**, para el `GROUP BY` del
+  endpoint de estadísticas.
+- **`Inscripcion.fecha_inscripcion` y `Evento.fecha_evento`**, para el
+  filtro por fecha de la consulta de inscripciones y la validación de
+  plazo de cierre.
+- **Qué se decidió NO indexar**: columnas de baja cardinalidad como
+  `Evento.estado` o `Empleado.activo` — con pocas filas y pocos valores
+  distintos, el índice cuesta más en mantenimiento de lo que aporta.
+
+### Procedimientos almacenados
+
+- **Toda la lógica de negocio no trivial vive en SQL Server, no en
+  Django**, cumpliendo el requisito de no construir SQL con strings
+  desde el código Python y centralizando las reglas en un solo lugar.
+- **`sp_RegistrarInscripcion` valida las 7 reglas dentro de una sola
+  transacción**: si vivieran como validaciones sueltas en Python, dos
+  requests simultáneos podrían leer "hay cupo" al mismo tiempo y ambos
+  inscribirse, pasándose del límite.
+- **`UPDLOCK` + `HOLDLOCK`** en los conteos de duplicado y cupo: sin
+  estos hints, dos transacciones concurrentes podrían leer el mismo
+  conteo antes de que la otra confirme su inserción.
+- **Códigos de resultado explícitos vía `OUTPUT`** (`OK`,
+  `CUPO_AGOTADO`, etc.) en vez de `THROW`/excepciones SQL: Django mapea
+  cada código 1:1 a un HTTP status sin parsear mensajes de error de SQL
+  Server.
+- **Todo rechazo se audita antes de salir del procedimiento**, no solo
+  "no autorizado" y "duplicada" como pide el mínimo del enunciado.
+- **Separación lectura/escritura**: `sp_ObtenerGanadores` y las de
+  estadísticas son de solo lectura, sin transacción explícita; se
+  mantienen aparte de `sp_RegistrarInscripcion` porque tienen un patrón
+  de uso y de optimización distinto.
+- **`sp_ActualizarFechaEvento` revalida el cargo Director dentro del
+  procedimiento**, aunque la API también lo valida — defensa en
+  profundidad ante quien llame el procedimiento directamente.
+- **`CREATE OR ALTER`** en vez de `DROP` + `CREATE`, para poder
+  re-ejecutar el script de procedimientos sin romper permisos ya
+  otorgados sobre ellos.
 
 ## Endpoints de la API
 
