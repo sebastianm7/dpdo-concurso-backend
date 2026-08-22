@@ -1,5 +1,19 @@
 # SETUP — Cómo reproducir el proyecto
 
+## 0. Obtener el código
+
+Descomprimir el archivo entregado y entrar a la carpeta del proyecto:
+
+```bash
+unzip dpdo-concurso-backend.zip
+cd dpdo-concurso-backend
+```
+
+(El historial de Git ya viene incluido dentro del `.zip` — `git log` debería
+mostrar los commits del desarrollo. Si vas a subirlo a un repositorio
+remoto propio, basta con `git remote add origin <tu-url>` y `git push -u
+origin master`.)
+
 ## 1. Requisitos previos
 
 - Python 3.11+
@@ -15,7 +29,7 @@ docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=YourStrong!Passw0rd" \
   -p 1433:1433 --name sqlserver -d mcr.microsoft.com/mssql/server:2022-latest
 ```
 
-## 2. Clonar e instalar dependencias de Python
+## 2. Instalar dependencias de Python
 
 ```bash
 python -m venv venv
@@ -95,6 +109,11 @@ Requisitos para que esto funcione:
 - El usuario configurado en `.env` debe tener permiso para crear bases de
   datos (Django crea `test_DPDO_Concurso` automáticamente) y tablas dentro
   de ella.
+- Si tu usuario **no** tiene permiso `CREATEDB` (común en instancias
+  administradas o compartidas): crea manualmente una base vacía llamada
+  `test_<DB_NAME>` (por ejemplo `test_DPDO_Concurso`) con un usuario que sí
+  tenga permisos de `db_owner` sobre ella, y corre `pytest --reuse-db` para
+  que reutilice esa base en vez de intentar crearla.
 - Si quieres reutilizar la base de pruebas entre corridas (más rápido):
   `pytest --reuse-db`. Si cambiaste el esquema y quieres forzar que se
   recree: `pytest --create-db`.
